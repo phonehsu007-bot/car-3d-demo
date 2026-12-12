@@ -23,8 +23,8 @@ export const PARTS = {
     en: { name: 'Wheels', text: 'The metal rims that hold the tyres. A multi-spoke design keeps weight down and helps cooling. Tap to spin.', tags: ['Lightweight', 'Design'] },
   },
   door: {
-    zh: { name: '車門', text: '四門設計方便前後座上下車，門內通常配有防撞結構。', tags: ['便利', '安全'] },
-    en: { name: 'Doors', text: 'Four doors make it easy to get in front and back. Doors usually carry side-impact protection.', tags: ['Comfort', 'Safety'] },
+    zh: { name: '車門', text: '點車門可以打開或關上。四門設計方便前後座上下車，門內通常配有防撞結構。', tags: ['便利', '安全'] },
+    en: { name: 'Doors', text: 'Tap a door to open or close it. Four doors make it easy to get in front and back, and doors usually carry side-impact protection.', tags: ['Comfort', 'Safety'] },
   },
   mirror: {
     zh: { name: '後照鏡', text: '幫駕駛看清車側和後方，變換車道時特別重要。', tags: ['視野', '安全'] },
@@ -54,6 +54,26 @@ export const PARTS = {
     zh: { name: '車身', text: '多層烤漆帶出光澤，可以在下方切換不同顏色試試看。', tags: ['烤漆', '造型'] },
     en: { name: 'Body', text: 'A multi-layer paint finish adds gloss. Try the colours below to see other options.', tags: ['Paint', 'Design'] },
   },
+  seat: {
+    zh: { name: '座椅', text: '前座是有側翼包覆的獨立座椅，後座是三人座長椅，都有頭枕。', tags: ['舒適', '安全'] },
+    en: { name: 'Seats', text: 'Two supportive front seats with side bolsters and a three-person rear bench, all with headrests.', tags: ['Comfort', 'Safety'] },
+  },
+  steering: {
+    zh: { name: '方向盤', text: '三輻式方向盤，駕駛座在左邊。點一下看它轉動。', tags: ['操控'] },
+    en: { name: 'Steering wheel', text: 'A three-spoke wheel, with the driver on the left. Tap to see it turn.', tags: ['Handling'] },
+  },
+  dashboard: {
+    zh: { name: '儀表板', text: '駕駛前方是數位儀表，中間的大螢幕負責導航、音樂和空調。', tags: ['資訊', '科技'] },
+    en: { name: 'Dashboard', text: 'A digital cluster in front of the driver and a centre screen for maps, music and climate.', tags: ['Information', 'Tech'] },
+  },
+  console: {
+    zh: { name: '中央扶手', text: '前座中間的扶手和置物空間，排檔鈕也在這裡。', tags: ['便利'] },
+    en: { name: 'Centre console', text: 'Armrest and storage between the front seats, with the gear selector.', tags: ['Comfort'] },
+  },
+  cabin: {
+    zh: { name: '車室空間', text: '前後兩排共五個座位，車門打開時車頂燈會自動亮起。', tags: ['空間', '舒適'] },
+    en: { name: 'Cabin', text: 'Two rows with room for five. The dome light comes on when a door opens.', tags: ['Space', 'Comfort'] },
+  },
   exhaust: {
     zh: { name: '排氣尾管', text: '把引擎排出的廢氣導到車尾後方，雙出設計左右對稱。', tags: ['動力'] },
     en: { name: 'Exhaust', text: 'Carries engine exhaust out behind the car. Twin outlets keep the rear symmetric.', tags: ['Performance'] },
@@ -63,7 +83,10 @@ export const PARTS = {
 export const UI = {
   zh: {
     title: '3D 互動展示車',
-    hint: '單指拖曳旋轉　雙指縮放　點車子部位看介紹',
+    hint: '單指拖曳旋轉　雙指縮放　點部位看介紹，點車門可打開',
+    hintInside: '拖曳環顧車內　點座椅、方向盤看介紹',
+    inside: '車內',
+    outside: '車外',
     reset: '重設視角',
     dots: '提示點',
     lang: 'EN',
@@ -74,7 +97,10 @@ export const UI = {
   },
   en: {
     title: 'Interactive 3D Car',
-    hint: 'Drag to rotate · Pinch to zoom · Tap a part to learn more',
+    hint: 'Drag to rotate · Pinch to zoom · Tap a part to learn more, tap a door to open it',
+    hintInside: 'Drag to look around · Tap the seats or wheel to learn more',
+    inside: 'Inside',
+    outside: 'Outside',
     reset: 'Reset view',
     dots: 'Hotspots',
     lang: '中文',

@@ -53,6 +53,7 @@ sun.shadow.camera.top = 4;
 sun.shadow.camera.bottom = -4;
 sun.shadow.radius = 6;
 sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
 
 // ---------- Floor: soft disc that fades into the page background, plus a contact shadow ----------
@@ -106,6 +107,9 @@ car.group.traverse((o) => {
 });
 const meshesByPart = {};
 for (const m of pickables) (meshesByPart[m.userData.part] ||= []).push(m);
+// Glass is see-through, so it never hides a hint dot.
+const occluders = pickables.filter((m) => m.userData.part !== 'glass');
+const INSIDE_PARTS = new Set(['seat', 'steering', 'dashboard', 'console']);
 
 // Headlight glow sprites, shown when the lights are on.
 const glowTex = radialTexture([[0, 'rgba(255,248,225,1)'], [0.25, 'rgba(255,240,200,0.55)'], [1, 'rgba(255,240,200,0)']]);
@@ -144,10 +148,22 @@ function fitDistance() {
   return Math.max(dH, dV, 7);
 }
 
+let inside = false;
+
 function applyLimits() {
   homeDistance = fitDistance();
-  controls.minDistance = 2.3;
-  controls.maxDistance = homeDistance * 1.7;
+  if (fly) return; // limits are restored when the camera move ends
+  if (inside) {
+    controls.minDistance = 0.005;
+    controls.maxDistance = 0.02;
+    controls.minPolarAngle = 0.35;
+    controls.maxPolarAngle = 2.5;
+  } else {
+    controls.minDistance = 2.3;
+    controls.maxDistance = homeDistance * 1.7;
+    controls.minPolarAngle = 0.15;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+  }
 }
 
 function setHome(immediate) {
@@ -173,6 +189,11 @@ function flyTo(target, position, ms = 700) {
     toT: target.clone(),
     toP: position.clone(),
   };
+  // Let the camera pass freely while it moves (for example into or out of the car).
+  controls.minDistance = 0.001;
+  controls.maxDistance = 100;
+  controls.minPolarAngle = 0;
+  controls.maxPolarAngle = Math.PI;
 }
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -181,7 +202,8 @@ function applyLang() {
   const t = UI[lang];
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
   $('title').textContent = t.title;
-  $('hint').textContent = t.hint;
+  $('hint').textContent = inside ? t.hintInside : t.hint;
+  $('btn-inside').textContent = inside ? t.outside : t.inside;
   $('btn-reset').textContent = t.reset;
   $('btn-dots').textContent = t.dots;
   $('btn-lang').textContent = t.lang;
@@ -212,10 +234,11 @@ function clearHighlight() {
   highlighted = [];
 }
 
-function highlight(part) {
+function highlight(part, only) {
   clearHighlight();
-  if (['body', 'hood', 'trunk', 'bumper', 'roof'].includes(part)) return; // big panels: the tap ring shows the spot instead
+  if (['body', 'hood', 'trunk', 'bumper', 'roof', 'cabin'].includes(part)) return; // big panels: the tap ring shows the spot instead
   for (const m of meshesByPart[part] || []) {
+    if (only && !only(m)) continue;
     const base = m.material;
     const h = base.clone();
     if (h.emissive) {
@@ -263,21 +286,40 @@ let lightsOn = false;
 let brakeUntil = 0;
 let spinUntil = 0;
 
+let steerStart = -1;
+
 function setLights(on) {
   lightsOn = on;
   for (const b of car.beams) b.intensity = on ? 60 : 0;
 }
 
-function selectPart(part, worldPoint) {
+// ---------- Doors ----------
+function toggleDoor(i, open) {
+  const d = car.doors[i];
+  if (!d) return;
+  d.open = open === undefined ? !d.open : open;
+}
+function closeAllDoors() {
+  for (let i = 0; i < car.doors.length; i++) toggleDoor(i, false);
+}
+
+function selectPart(part, worldPoint, obj) {
   if (!PARTS[part]) return;
   showCard(part);
-  highlight(part);
+  const doorIdx = obj && obj.userData ? obj.userData.door : undefined;
+  if (part === 'door' && doorIdx !== undefined) {
+    highlight(part, (m) => m.userData.door === doorIdx);
+    toggleDoor(doorIdx);
+  } else {
+    highlight(part);
+  }
   if (part === 'headlight') setLights(!lightsOn);
   if (part === 'taillight') brakeUntil = performance.now() + 1600;
   if (part === 'tyre' || part === 'rim') spinUntil = performance.now() + 1800;
+  if (part === 'steering') steerStart = performance.now();
 
-  // Swing the view gently toward what was tapped.
-  if (worldPoint) {
+  // Swing the view gently toward what was tapped (not while sitting inside).
+  if (worldPoint && !inside) {
     const target = carCenter.clone().lerp(worldPoint, 0.4);
     target.y = THREE.MathUtils.clamp(target.y, 0.45, 1.0);
     const dir = camera.position.clone().sub(controls.target).normalize();
@@ -298,8 +340,18 @@ function pick(clientX, clientY) {
   ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(pickables, false);
-  if (!hits.length) return null;
-  const hit = hits[0];
+  let hit;
+  if (inside) {
+    hit = hits.find((h) => h.object.userData.part !== 'glass');
+  } else {
+    hit = hits[0];
+    // Through a window, a tap on a seat or the dashboard picks that rather than the glass.
+    if (hit && hit.object.userData.part === 'glass') {
+      const behind = hits.find((h) => h.object.userData.part !== 'glass');
+      if (behind && INSIDE_PARTS.has(behind.object.userData.part)) hit = behind;
+    }
+  }
+  if (!hit) return null;
   let part = hit.object.userData.part;
   const local = car.group.worldToLocal(hit.point.clone());
   if (part === 'body') part = car.bodyRegion(local);
@@ -328,7 +380,7 @@ function handleTap(clientX, clientY) {
     return;
   }
   showPing(res.hit);
-  selectPart(res.part, res.hit.point);
+  selectPart(res.part, res.hit.point, res.hit.object);
 }
 
 const el = renderer.domElement;
@@ -372,19 +424,23 @@ const hotspotEls = car.hotspots.map((h) => {
   b.addEventListener('click', () => {
     noteActivity();
     const p = hotspotWorld(h);
-    selectPart(h.part, p);
+    const obj = h.part === 'door' ? { userData: { door: hotspotSide() === 0 ? 0 : 2 } } : null;
+    selectPart(h.part, p, obj);
   });
   dotsLayer.appendChild(b);
   return b;
 });
 
 const tmpV = new THREE.Vector3();
+// 0 when the camera is on the car's left side, 1 on the right.
+function hotspotSide() {
+  return car.group.worldToLocal(camera.position.clone()).z >= 0 ? 0 : 1;
+}
 function hotspotWorld(h) {
+  const side = hotspotSide();
+  if (h.objs) return h.objs[side].localToWorld(h.local[side].clone());
   const p = h.pos.clone();
-  if (!h.center) {
-    const camLocal = car.group.worldToLocal(camera.position.clone());
-    p.z = Math.abs(p.z) * (camLocal.z >= 0 ? 1 : -1);
-  }
+  if (!h.center) p.z = Math.abs(p.z) * (side === 0 ? 1 : -1);
   return car.group.localToWorld(p);
 }
 
@@ -394,8 +450,13 @@ function updateHotspots() {
   const w = window.innerWidth;
   const hgt = window.innerHeight;
   const check = frame % 3 === 0;
+  const showInterior = inside || car.doors.some((d) => d.t > 0.3);
   car.hotspots.forEach((h, i) => {
     const elx = hotspotEls[i];
+    if (h.interior && !showInterior) {
+      elx.classList.add('hidden');
+      return;
+    }
     const wp = hotspotWorld(h);
     tmpV.copy(wp).project(camera);
     const x = (tmpV.x * 0.5 + 0.5) * w;
@@ -408,7 +469,7 @@ function updateHotspots() {
         const dist = dir.length();
         raycaster.set(camera.position, dir.normalize());
         raycaster.far = dist;
-        const hit = raycaster.intersectObjects(pickables, false)[0];
+        const hit = raycaster.intersectObjects(occluders, false)[0];
         raycaster.far = Infinity;
         let hitPart = hit && hit.object.userData.part;
         if (hitPart === 'body') hitPart = car.bodyRegion(car.group.worldToLocal(hit.point.clone()));
@@ -421,10 +482,43 @@ function updateHotspots() {
 }
 
 // ---------- Buttons ----------
+// ---------- Inside view ----------
+function setInside(on) {
+  if (on === inside) return;
+  inside = on;
+  hideCard();
+  if (on) {
+    controls.enableZoom = false;
+    controls.rotateSpeed = -0.45; // drag the view like a photo, not like orbiting an object
+    camera.near = 0.02;
+    camera.fov = 68; // a wider lens, like looking around with your own eyes
+    camera.updateProjectionMatrix();
+    const eye = car.group.localToWorld(car.interior.eye.clone());
+    const look = car.group.localToWorld(car.interior.look.clone());
+    const dir = look.sub(eye).normalize();
+    flyTo(eye, eye.clone().sub(dir.multiplyScalar(0.01)), 1100);
+  } else {
+    controls.enableZoom = true;
+    controls.rotateSpeed = 0.8;
+    camera.near = 0.1;
+    camera.fov = 38;
+    camera.updateProjectionMatrix();
+    setHome(false);
+  }
+  document.body.classList.toggle('inside', on);
+  applyLang();
+}
+
+$('btn-inside').addEventListener('click', () => {
+  noteActivity();
+  setInside(!inside);
+});
 $('btn-reset').addEventListener('click', () => {
   noteActivity();
   hideCard();
-  setHome(false);
+  closeAllDoors();
+  if (inside) setInside(false);
+  else setHome(false);
 });
 $('btn-dots').addEventListener('click', () => {
   dotsOn = !dotsOn;
@@ -475,9 +569,12 @@ window.addEventListener('resize', onResize);
 
 // ---------- Loop ----------
 const timer = new THREE.Timer();
+let frameMs = 16;
 function tick() {
   timer.update();
-  const dt = Math.min(timer.getDelta(), 0.05);
+  const rawDt = timer.getDelta();
+  frameMs += (rawDt * 1000 - frameMs) * 0.1;
+  const dt = Math.min(rawDt, 0.05);
   const now = performance.now();
   frame++;
 
@@ -486,14 +583,44 @@ function tick() {
     const k = ease(t);
     controls.target.lerpVectors(fly.fromT, fly.toT, k);
     camera.position.lerpVectors(fly.fromP, fly.toP, k);
-    if (t >= 1) fly = null;
+    if (t >= 1) {
+      fly = null;
+      applyLimits();
+    }
   }
 
   if (!idle && now - lastActivity > 25000) {
     idle = true;
     hideCard();
-    setHome(false);
+    closeAllDoors();
+    if (inside) setInside(false);
+    else setHome(false);
     controls.autoRotate = true;
+  }
+
+  // Doors swing open and shut.
+  let anyOpen = 0;
+  for (const d of car.doors) {
+    const goal = d.open ? 1 : 0;
+    if (d.t !== goal) d.t = goal > d.t ? Math.min(1, d.t + dt * 1.7) : Math.max(0, d.t - dt * 1.9);
+    const k = d.open ? 1 - Math.pow(1 - d.t, 3) : d.t * d.t * (3 - 2 * d.t);
+    d.group.rotation.y = d.sign * d.maxAngle * k;
+    anyOpen = Math.max(anyOpen, d.t);
+  }
+  const domeGoal = inside || anyOpen > 0.05 ? 1 : 0;
+  const dome = car.interior.domeLight;
+  dome.intensity += (domeGoal * 2.2 - dome.intensity) * 0.12;
+  car.interior.domeLens.material.emissiveIntensity = dome.intensity * 0.9;
+
+  // Steering wheel turns left and right when tapped.
+  if (steerStart >= 0) {
+    const t = (now - steerStart) / 1800;
+    if (t >= 1) {
+      car.interior.steering.rotation.z = 0;
+      steerStart = -1;
+    } else {
+      car.interior.steering.rotation.z = Math.sin(t * Math.PI * 2) * 1.2 * (1 - t);
+    }
   }
 
   // Wheels spin when tapped, then ease to a stop.
@@ -562,7 +689,39 @@ window.__carDemo = {
   state: () => ({
     card: current,
     lightsOn,
+    inside,
+    doors: car.doors.map((d) => Math.round(d.t * 100) / 100),
+    doorOpen: car.doors.map((d) => d.open),
+    doorAngles: car.doors.map((d) => Math.round(d.group.rotation.y * 100) / 100),
     distance: camera.position.distanceTo(controls.target),
     azimuth: controls.getAzimuthalAngle(),
+    camera: camera.position.toArray().map((v) => Math.round(v * 100) / 100),
   }),
+  setInside(on) {
+    noteActivity();
+    setInside(on);
+  },
+  toggleDoor(i, open) {
+    noteActivity();
+    toggleDoor(i, open);
+  },
+  look(az, polar) {
+    noteActivity();
+    const r = camera.position.distanceTo(controls.target);
+    const s = new THREE.Spherical(r, polar, az);
+    camera.position.copy(controls.target).sub(new THREE.Vector3().setFromSpherical(s));
+    controls.update();
+  },
+  sun,
+  frameMs: () => frameMs,
+  info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+  view(dir, dist) {
+    noteActivity();
+    fly = null;
+    applyLimits();
+    const d = new THREE.Vector3(...dir).normalize();
+    camera.position.copy(carCenter.clone().add(d.multiplyScalar(dist || homeDistance)));
+    controls.target.copy(carCenter);
+    controls.update();
+  },
 };
