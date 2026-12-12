@@ -1,0 +1,14 @@
+{
+  "name": "car-3d-touch-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Touch-interactive 3D car showcase (static page for GitHub Pages)",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2020 --outfile=app.js --legal-comments=eof"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.187.0"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1217" />
+  <meta name="description" content="手機觸控 3D 汽車展示：單指旋轉、雙指縮放、點部位看介紹。" />
+  <title>3D 互動展示車</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="hotspots" aria-label="hotspots"></div>
+
+  <header class="top">
+    <h1 id="title">3D 互動展示車</h1>
+    <p id="hint">單指拖曳旋轉　雙指縮放　點車子部位看介紹</p>
+  </header>
+
+  <div id="loading">載入中…</div>
+
+  <section id="card" class="card" hidden role="dialog" aria-live="polite">
+    <button id="card-close" class="close" type="button" aria-label="關閉">×</button>
+    <div id="card-tags" class="tags"></div>
+    <h2 id="card-title"></h2>
+    <p id="card-text"></p>
+  </section>
+
+  <footer class="bar">
+    <div class="paint">
+      <span id="paint-label">車色</span>
+      <button class="swatch active" type="button" data-color="#c8102e" data-zh="烈焰紅" data-en="Flame red"></button>
+      <button class="swatch" type="button" data-color="#1d4ed8" data-zh="深海藍" data-en="Ocean blue"></button>
+      <button class="swatch" type="button" data-color="#eef0f2" data-zh="珍珠白" data-en="Pearl white"></button>
+      <button class="swatch" type="button" data-color="#8a9099" data-zh="鈦銀灰" data-en="Titanium grey"></button>
+      <button class="swatch" type="button" data-color="#16181c" data-zh="曜石黑" data-en="Obsidian black"></button>
+    </div>
+    <div class="buttons">
+      <button id="btn-reset" type="button">重設視角</button>
+      <button id="btn-dots" type="button">提示點</button>
+      <button id="btn-lang" type="button">EN</button>
+    </div>
+  </footer>
+
+  <noscript><p class="noscript">這個頁面需要開啟 JavaScript。</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
